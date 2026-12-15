@@ -1,0 +1,2 @@
+filebeat_version: "8.15.1"
+filebeat_logstash_hosts: ["logstash.internal:5044"]
