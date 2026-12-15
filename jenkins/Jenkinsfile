@@ -1,0 +1,97 @@
+// Declarative pipeline equivalent to the GitHub Actions workflows, for teams on Jenkins.
+// Agents need: docker, aws CLI v2, kubectl, terraform. AWS access comes from the agent's
+// instance role (no static keys in Jenkins credentials).
+pipeline {
+  agent { label 'docker' }
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '30'))
+    timeout(time: 45, unit: 'MINUTES')
+  }
+
+  parameters {
+    choice(name: 'ENV', choices: ['dev', 'prod'], description: 'Target environment')
+    booleanParam(name: 'APPLY_TERRAFORM', defaultValue: false, description: 'Apply infrastructure changes')
+  }
+
+  environment {
+    AWS_REGION = 'eu-west-2'
+    IMAGE_TAG  = "${env.GIT_COMMIT?.take(12) ?: env.BUILD_NUMBER}"
+  }
+
+  stages {
+    stage('Test') {
+      steps {
+        sh 'python3 -m unittest discover -s app/tests -v'
+        sh 'shellcheck scripts/*.sh'
+      }
+    }
+
+    stage('Terraform plan') {
+      steps {
+        dir("terraform/environments/${params.ENV}") {
+          sh '''
+            terraform init -input=false \
+              -backend-config="bucket=$TF_STATE_BUCKET" \
+              -backend-config="dynamodb_table=$TF_LOCK_TABLE"
+            terraform plan -input=false -out=tfplan -var-file=${ENV}.tfvars
+          '''
+        }
+      }
+    }
+
+    stage('Terraform apply') {
+      when { expression { params.APPLY_TERRAFORM } }
+      steps {
+        input message: "Apply infrastructure changes to ${params.ENV}?", ok: 'Apply'
+        dir("terraform/environments/${params.ENV}") {
+          sh 'terraform apply -input=false tfplan'
+        }
+      }
+    }
+
+    stage('Build & push image') {
+      steps {
+        script {
+          def account = sh(script: 'aws sts get-caller-identity --query Account --output text', returnStdout: true).trim()
+          env.REGISTRY = "${account}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+          env.IMAGE = "${env.REGISTRY}/cloudops-${params.ENV}/api:${env.IMAGE_TAG}"
+        }
+        sh '''
+          aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+          docker build --build-arg APP_VERSION=$IMAGE_TAG -t $IMAGE app
+          trivy image --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed $IMAGE
+          docker push $IMAGE
+        '''
+      }
+    }
+
+    stage('Approve production') {
+      when { expression { params.ENV == 'prod' } }
+      steps {
+        input message: 'Deploy to production?', ok: 'Deploy', submitter: 'platform-leads'
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        sh '''
+          aws eks update-kubeconfig --name cloudops-$ENV --region $AWS_REGION
+          ./scripts/deploy.sh $ENV $IMAGE
+          ./scripts/smoke-test.sh "$APP_URL"
+        '''
+      }
+    }
+  }
+
+  post {
+    failure {
+      sh './scripts/rollback.sh $ENV || true'
+    }
+    always {
+      sh 'docker image prune -f || true'
+    }
+  }
+}
