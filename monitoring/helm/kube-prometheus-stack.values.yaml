@@ -1,0 +1,42 @@
+# Values for prometheus-community/kube-prometheus-stack on EKS.
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    # Pick up ServiceMonitors/PrometheusRules from every namespace that carry this label
+    serviceMonitorSelector:
+      matchLabels:
+        release: kube-prometheus-stack
+    ruleSelector:
+      matchLabels:
+        release: kube-prometheus-stack
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+    resources:
+      requests: {cpu: 250m, memory: 1Gi}
+
+alertmanager:
+  alertmanagerSpec:
+    useExistingSecret: true     # create secret alertmanager-kube-prometheus-stack-alertmanager from monitoring/alertmanager/alertmanager.yml
+    configSecret: alertmanager-config
+
+grafana:
+  adminPassword: ""            # use grafana.admin.existingSecret in real environments
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  persistence:
+    enabled: true
+    storageClassName: gp3
+    size: 10Gi

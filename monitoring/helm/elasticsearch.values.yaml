@@ -1,0 +1,12 @@
+replicas: 3
+minimumMasterNodes: 2
+esJavaOpts: "-Xms1g -Xmx1g"
+resources:
+  requests: {cpu: 500m, memory: 2Gi}
+  limits: {memory: 2Gi}
+volumeClaimTemplate:
+  storageClassName: gp3
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Gi
