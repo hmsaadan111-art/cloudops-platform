@@ -1,0 +1,5 @@
+common_packages: [curl, jq, unzip, htop, ca-certificates, gnupg, ufw, fail2ban, unattended-upgrades, chrony]
+common_timezone: Etc/UTC
+common_ssh_port: 22
+common_allowed_tcp_ports: [22, 9100]
+common_admin_users: []          # e.g. [{name: alice, key: "ssh-ed25519 AAAA..."}]
