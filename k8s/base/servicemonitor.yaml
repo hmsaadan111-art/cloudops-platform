@@ -1,0 +1,15 @@
+# Picked up by the Prometheus Operator (kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cloudops-api
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudops-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
