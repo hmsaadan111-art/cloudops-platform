@@ -1,0 +1,36 @@
+# Same API alerts as alerts.yml, packaged for the Prometheus Operator in EKS.
+# Node alerts come built in with kube-prometheus-stack.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cloudops-alerts
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  - name: cloudops-api
+    rules:
+    - alert: ApiDown
+      expr: up{job="cloudops-api"} == 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: cloudops-api target is down
+        description: Prometheus has not been able to scrape {{ $labels.instance }} for 2 minutes.
+    - alert: ApiHighErrorRate
+      expr: "sum(rate(http_requests_total{status=~\"5..\"}[5m]))\n  / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)\
+        \ > 0.05\n"
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: More than 5% of requests are failing
+    - alert: ApiHighLatencyP95
+      expr: "histogram_quantile(0.95,\n  sum by (le) (rate(http_request_duration_seconds_bucket{path!=\"/metrics\"}[5m])))\
+        \ > 0.5\n"
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: p95 latency above 500ms for 10 minutes
