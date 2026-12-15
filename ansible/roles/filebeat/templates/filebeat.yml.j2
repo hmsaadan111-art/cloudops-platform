@@ -1,0 +1,12 @@
+# Managed by Ansible
+filebeat.inputs:
+  - type: journald
+    id: system-journal
+  - type: filestream
+    id: syslog
+    paths: ["/var/log/auth.log", "/var/log/syslog"]
+fields:
+  env: {{ env_name }}
+  host_group: "{{ group_names | join(',') }}"
+output.logstash:
+  hosts: {{ filebeat_logstash_hosts | to_json }}
