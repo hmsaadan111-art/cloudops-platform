@@ -1,0 +1,16 @@
+# Usage:
+#   ansible-playbook site.yml -i inventories/dev/hosts.yml --check --diff   (dry run)
+#   ansible-playbook site.yml -i inventories/dev/hosts.yml
+- name: Baseline every Linux host
+  hosts: all
+  become: true
+  roles:
+    - common
+    - node_exporter
+    - filebeat
+
+- name: Container tooling for CI agents
+  hosts: ci_agents
+  become: true
+  roles:
+    - docker
